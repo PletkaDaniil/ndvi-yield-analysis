@@ -3,10 +3,11 @@ import pandas as pd
 from pathlib import Path
 from config import CYBENCH_DIR, MIN_COVERAGE, MIN_YEARS, YEAR_MAX, YEAR_MIN
 
-# считаем за сезон:
-#  - среднее значение NDVI 
-#  - суммарное количество осадков
-#  - среднюю температуру
+
+# считаем за сезон
+# среднее значение NDVI, 
+# суммарное количество осадков,
+# среднюю температуру
 PREDICTORS = ["ndvi_mean", "prec_sum", "tavg_mean"]
 
 # adm_id - идентификатор региона
@@ -23,6 +24,7 @@ DEVIATION_NAMES = {
 # -------------------------------------------------- 
 # Работа с файлами 
 # --------------------------------------------------
+
 
 def read_table(
     variable: str,
@@ -100,3 +102,113 @@ def load_daily(
     # а теперь преобразуем числовое представление даты в datetime
     df["date"] = pd.to_datetime(df["date"].astype(str), format="%Y%m%d")
     return df
+
+
+# --------------------------------------------------
+# Подготовка и агрегация сезонных данных
+# --------------------------------------------------
+
+
+def prepare_calendar(
+    calendar: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Подготавливаем даты начала и окончания сезона
+        (с учетом округления, т.к. числа изначально могут быть в формате, 
+        например, sos: 326.833, eos: 185.622)
+    """
+    cal = calendar.dropna(subset=["sos", "eos"]).copy()
+    cal["sos_day"] = cal["sos"].round().astype(int)
+    cal["eos_day"] = cal["eos"].round().astype(int)
+    return cal
+
+
+def expected_season_days(
+    calendar: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Рассчитываем ожидаемое количество дней в сезоне
+    """
+    cal = prepare_calendar(calendar)
+    sos, eos = cal["sos_day"], cal["eos_day"]
+    
+    # тут важно понять, что сезон может начинаться в одном году 
+    # и заканчиваться в другом, поэтому рассчитываем количество дней в сезоне 
+    # с учетом перехода через границу года
+    cal["season_days"] = np.where(sos <= eos, eos - sos + 1, 365 - sos + 1 + eos)
+    return cal[["adm_id", "season_days"]]
+
+
+def attach_season_year(
+    daily: pd.DataFrame,
+    calendar: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+        Оставляем ежедневные наблюдения внутри вегетационного сезона
+        и присваиваем им год окончания сезона (год урожая)
+    """
+    cal = prepare_calendar(calendar)
+    df = daily.merge(cal[["adm_id", "sos_day", "eos_day"]], on="adm_id", how="inner")
+
+    # получаем номер дня и календарный год для каждой даты
+    # например, 2020-01-01 -> doy=1, calendar_year=2020
+    doy = df["date"].dt.dayofyear
+    calendar_year = df["date"].dt.year
+
+    # определяем сезоны, которые пересекают границу календарного года
+    # например, начало - 280-й день, окончание - 100-й день
+    wraps = df["sos_day"] > df["eos_day"]
+
+    # обычный сезон, когда у нас сезон в пределах одного года, например
+    # начало 100-й день, окончание 280-й день
+    in_plain = ~wraps & (doy >= df["sos_day"]) & (doy <= df["eos_day"])
+    
+    # если вдруг сезон пересекает границу года, то мы должны учитывать два случая:
+    in_wrap_start = wraps & (doy >= df["sos_day"]) # начало сезона - конец года
+    in_wrap_end = wraps & (doy <= df["eos_day"]) # начало года - конец сезона
+
+    # присваиваем именно год окончания сезона (например, 2020 -> 2021)
+    df["year"] = np.where(in_wrap_start, calendar_year + 1, calendar_year)
+
+    # оставляем только дни внутри сезона
+    df = df[in_plain | in_wrap_end | in_wrap_start]
+
+    return df.drop(columns=["sos_day", "eos_day"])
+
+
+def aggregate_ndvi(
+    ndvi_season: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Рассчитываем средний NDVI и количество наблюдений за сезон
+        
+        Например, если за сезон получили значения NDVI 0.4, 0.6, 0.5
+        
+        То табличка будет примерно вот такой:
+        
+        adm_id	year	ndvi_mean	ndvi_n_obs
+        DE123	2021	0.5	        3
+    """
+    return (
+        ndvi_season.groupby(["adm_id", "year"])["ndvi"]
+        .agg(ndvi_mean="mean", ndvi_n_obs="count")
+        .reset_index()
+    )
+
+
+def aggregate_meteo(
+    meteo_season: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Аналогично функции aggregate_ndvi, 
+        только теперь рассчитываем показатели погоды за сезон
+    """
+    return (
+        meteo_season.groupby(["adm_id", "year"])
+        .agg(
+            prec_sum=("prec", "sum"),
+            tavg_mean=("tavg", "mean"),
+            meteo_n_days=("tavg", "count"),
+        )
+        .reset_index()
+    )
