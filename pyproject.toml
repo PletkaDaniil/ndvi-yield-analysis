@@ -1,0 +1,27 @@
+[project]
+name = "project"
+version = "0.1.0"
+description = "Связь NDVI и погодных факторов с урожайностью (датасет: CY-Bench)"
+authors = [
+    {name = "your_name"}
+]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas (>=2.2.0,<3.0.0)",
+    "numpy (>=2.0.0,<3.0.0)",
+    "pyarrow (>=17.0.0,<30.0.0)",
+    "scipy (>=1.13.0,<2.0.0)",
+    "statsmodels (>=0.14.2,<0.15.0)",
+    "scikit-learn (>=1.5.0,<2.0.0)",
+    "matplotlib (>=3.9.0,<4.0.0)",
+    "seaborn (>=0.13.2,<0.14.0)",
+    "tqdm (>=4.66.0,<5.0.0)",
+]
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
