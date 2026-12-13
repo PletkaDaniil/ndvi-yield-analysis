@@ -212,3 +212,81 @@ def aggregate_meteo(
         )
         .reset_index()
     )
+
+# --------------------------------------------------
+# "Фильтр" качества
+# --------------------------------------------------
+
+def mark_complete_seasons(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Отмечаем сезоны с достаточным количеством данных.
+    """
+    df = df.copy()
+
+    # рассчитываем покрытие сезона погодными данными и NDVI
+    meteo_coverage = df["meteo_n_days"] / df["season_days"]
+    typical_ndvi = df.groupby(["country", "crop"])["ndvi_n_obs"].transform("median")
+    ndvi_coverage = df["ndvi_n_obs"] / typical_ndvi
+
+    # оставляем сезоны с достаточным покрытием и всеми основными показателями
+    df["is_complete"] = (
+        (meteo_coverage >= MIN_COVERAGE)
+        & (ndvi_coverage >= MIN_COVERAGE)
+        & df[PREDICTORS].notna().all(axis=1)
+    )
+    return df
+
+
+# --------------------------------------------------
+# Дополнительные колонки 
+# --------------------------------------------------
+
+def add_derived(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+        Рассчитываем отклонения урожайности и основных показателей
+    """
+    df = df.copy()
+    keys = [df[c] for c in GROUP]
+    grouped = df.groupby(GROUP)
+
+    # проверим достаточно ли у нас лет наблюдений для дальнейших расчетов
+    n_years = grouped["year"].transform("count")
+    enough = n_years >= MIN_YEARS
+
+    # считаем средний год и среднюю урожайность для каждого региона
+    x_mean = grouped["year"].transform("mean")
+    y_mean = grouped["yield"].transform("mean")
+
+    # далее смотрим на отклонения от среднего
+    dx = df["year"] - x_mean
+    dy = df["yield"] - y_mean
+
+    # и рассчитываем наклон линейного тренда методом наименьших квадратов (МНК)
+    # slope = sum((x - x_mean) * (y - y_mean)) / sum((x - x_mean) ** 2)
+    slope = (dx * dy).groupby(keys).transform("sum") / (dx**2).groupby(keys).transform("sum")
+
+    # определяем отклонение урожайности от линейного тренда
+    trend = y_mean + slope * dx
+    df["yield_trend"] = trend.where(enough)
+
+    # > 0 - урожайность выше тренда
+    # < 0 - урожайность ниже тренда
+    # = 0 - урожайность совпадает с трендом
+    df["yield_deviation"] = (df["yield"] - df["yield_trend"]).where(enough)
+
+    # относительное отклонение в процентах
+    df["yield_deviation_pct"] = (
+        100 * df["yield_deviation"] / df["yield_trend"]
+    ).replace([np.inf, -np.inf], np.nan)
+
+    # и наконец по каждому региону
+    # считаем отклонения NDVI и погоды от среднего
+    for source, target in DEVIATION_NAMES.items():
+        df[target] = (df[source] - grouped[source].transform("mean")).where(enough)
+
+    df["n_years_region"] = n_years
+    return df
