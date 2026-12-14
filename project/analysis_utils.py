@@ -30,14 +30,14 @@ DEV_PREDICTORS = ["ndvi_dev", "prec_dev", "tavg_dev"]
 
 COLUMN_LABELS = {
     "yield": "Урожайность, т/га",
-    "yield_deviation": "Отклон. урожайности, т/га",
-    "yield_deviation_pct": "Отклон. урожайности, %",
+    "yield_deviation": "Откл. урожайности, т/га",
+    "yield_deviation_pct": "Откл. урожайности, %",
     "ndvi_mean": "Средний NDVI за сезон",
     "prec_sum": "Осадки за сезон, мм",
     "tavg_mean": "Ср. температура сезона, град. C",
-    "ndvi_dev": "Отклон. NDVI от нормы региона",
-    "prec_dev": "Отклон. осадков от нормы региона, мм",
-    "tavg_dev": "Отклон. температуры от нормы региона, град. C",
+    "ndvi_dev": "Откл. NDVI от нормы региона",
+    "prec_dev": "Откл. осадков от нормы региона, мм",
+    "tavg_dev": "Откл. температуры от нормы региона, град. C",
 }
 
 REQUIRED_COLUMNS = [
