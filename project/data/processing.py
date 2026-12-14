@@ -59,6 +59,9 @@ def load_yield(
     df["crop"] = crop
     df = df[(df["year"] >= YEAR_MIN) & (df["year"] <= YEAR_MAX)]
     df = df.dropna(subset=["yield"])
+    
+    # убираем урожайность с 0.0 (т.к. это недопустимое значение)
+    df = df[df["yield"] > 0]
 
     columns = ["country", "crop", "crop_variant", "adm_id", "year", "yield"]
     return df[[col for col in columns if col in df.columns]]
