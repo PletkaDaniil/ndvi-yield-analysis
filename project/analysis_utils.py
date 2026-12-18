@@ -16,9 +16,9 @@ TABLES_DIR = RESULTS_DIR / "tables"
 FIGURES_DIR = RESULTS_DIR / "figures"
 
 # общая информация (с учетом порядка следования)
-COUNTRIES = ["DE", "US", "AR"]
+COUNTRIES = ["DE", "US", "FR"]
 CROPS = ["maize", "wheat"]
-COUNTRY_LABELS = {"DE": "Германия", "US": "США", "AR": "Аргентина"}
+COUNTRY_LABELS = {"DE": "Германия", "US": "США", "FR": "Франция"}
 CROP_LABELS = {"maize": "Кукуруза", "wheat": "Пшеница"}
 
 # общие показатели

@@ -5,9 +5,9 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 CYBENCH_DIR = ROOT_DIR / "cybench-data" / "cybench-data"
 OUTPUT_FILE = Path(__file__).resolve().parent / "output" / "dataset.csv"
 
-# выбрал следующие страны: Германия, США и Аргентина
+# выбрал следующие страны: Германия, США и Франция
 # также буду анализировать как пшеницу, так и кукурузу
-COUNTRIES = ["DE", "US", "AR"]
+COUNTRIES = ["DE", "US", "FR"]
 CROPS = ["maize", "wheat"]
 
 # общий период для дальнейшего анализа
