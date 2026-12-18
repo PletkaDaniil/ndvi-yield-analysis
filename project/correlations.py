@@ -299,3 +299,193 @@ def format_climate_table(
         "Наблюдений": results["n"],
     })
     return table.round(3)
+
+
+# --------------------------------------------------
+# Рисунки
+# --------------------------------------------------
+
+
+def figure_main_correlations(
+    results: pd.DataFrame
+) -> None:
+    """
+        Показываем корреляции NDVI, осадков и температуры с урожайностью
+        для разных стран и культур.
+
+        Точки обозначают коэффициенты Спирмена, а линии - доверительные
+        интервалы. Если интервал пересекает ноль, связь нельзя считать
+        статистически значимой на соответствующем уровне.
+    """
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.5), sharey=True)
+    colors = dict(zip(CROPS, sns.color_palette()[:2]))
+    offsets = {CROPS[0]: -0.12, CROPS[1]: 0.12}
+
+    for index, (ax, factor) in enumerate(zip(axes, DEV_PREDICTORS)):
+        for crop in CROPS:
+            part = results[(results["predictor"] == factor) & (results["crop"] == crop)]
+
+            # немного раздвигаем точки двух культур, чтобы они не накладывались
+            positions = [COUNTRIES.index(c) + offsets[crop] for c in part["country"]]
+
+            # длина доверительного интервала от коэффициента до его границ
+            lower = np.clip(part["rho"] - part["low"], 0, None)
+            upper = np.clip(part["high"] - part["rho"], 0, None)
+
+            ax.errorbar(
+                positions,
+                part["rho"],
+                yerr=[lower, upper],
+                fmt="o",
+                capsize=3,
+                color=colors[crop],
+                label=CROP_LABELS[crop],
+            )
+
+        ax.axhline(0, color="gray", linewidth=0.8)
+        ax.set_xticks(range(len(COUNTRIES)))
+        ax.set_xticklabels([COUNTRY_LABELS[c] for c in COUNTRIES])
+        ax.set_title(FACTOR_NAMES[factor])
+
+        if index == 0:
+            ax.set_ylabel("Коэффициент Спирмена")
+            ax.legend()
+
+    fig.suptitle("Связь отклонения урожайности с отклонениями NDVI и погоды", y=1.02)
+    save_figure(fig, "correlations_deviations_with_intervals")
+
+
+def figure_climate_groups(
+    results: pd.DataFrame
+) -> None:
+    """
+        Показываем корреляции отдельно для групп регионов с разными
+        климатическими условиями. Сравниваем группы с низкими, средними
+        и высокими значениями осадков и температуры.
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(15, 4.8), sharey=True)
+    combos = [(country, crop) for country in COUNTRIES for crop in CROPS]
+    palette = sns.color_palette("Blues", 4)[1:]
+    width = 0.25
+
+    for ax, (factor, _, labels) in zip(axes, CLIMATE_SPLITS):
+        for shift, (label, color) in enumerate(zip(labels, palette)):
+            part = results[(results["factor"] == factor) & (results["group"] == label)]
+
+            # располагаем результаты в одинаковом порядке на обоих графиках
+            part = part.set_index(["country", "crop"]).loc[combos]
+
+            # немного раздвигаем столбцы разных климатических групп
+            positions = np.arange(len(combos)) + (shift - 1) * width
+
+            # длина доверительного интервала от коэффициента до его границ
+            lower = np.clip(part["rho"] - part["low"], 0, None)
+            upper = np.clip(part["high"] - part["rho"], 0, None)
+
+            ax.bar(
+                positions,
+                part["rho"],
+                width,
+                yerr=[lower, upper],
+                capsize=2,
+                color=color,
+                label=label,
+            )
+
+        ax.axhline(0, color="gray", linewidth=0.8)
+        ax.set_xticks(np.arange(len(combos)))
+        ax.set_xticklabels(
+            [f"{COUNTRY_LABELS[c]}\n{CROP_LABELS[k].lower()}" for c, k in combos]
+        )
+        ax.set_title(f"{FACTOR_NAMES[factor]}: группы регионов по обычным условиям")
+        ax.legend(title="")
+
+    axes[0].set_ylabel("Коэффициент Спирмена")
+    fig.suptitle("Одинаково ли работают зависимости в разных климатических условиях", y=1.02)
+    save_figure(fig, "correlations_by_climate_group")
+
+
+# --------------------------------------------------
+# Корреляционные матрицы по каждой стране и культуре
+# --------------------------------------------------
+
+
+def figure_correlation_matrices(
+    df: pd.DataFrame
+) -> None:
+    """
+        Отдельная матрица корреляций Спирмена для каждой пары "страна и культура"
+
+        Тут используем именно отклонение урожайности от тренда и отклонения 
+        NDVI, осадков и температуры от средних уровней регионов
+    """
+    columns = [YIELD_DEV_PCT, *DEV_PREDICTORS]
+    labels = {
+        YIELD_DEV_PCT: "Урожайность",
+        **FACTOR_NAMES,
+    }
+
+    for country, crop, part in iter_groups(df):
+        matrix = part[columns].corr(method="spearman")
+        matrix = matrix.rename(index=labels, columns=labels)
+
+        title = f"{COUNTRY_LABELS[country]}, {CROP_LABELS[crop].lower()}"
+
+        print(f"{title} (наблюдений: {len(part)})")
+        print(matrix.round(3).to_string(), "\n")
+
+        fig, ax = plt.subplots(figsize=(7, 6))
+        sns.heatmap(
+            matrix,
+            ax=ax,
+            annot=True,
+            fmt=".2f",
+            cmap="RdBu_r",
+            vmin=-1,
+            vmax=1,
+            center=0,
+            square=True,
+            linewidths=0.5,
+            cbar_kws={"label": "Коэффициент Спирмена"},
+        )
+        ax.set_title(f"{title} (n = {len(part)})")
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+        ax.tick_params(axis="x", rotation=25)
+        ax.tick_params(axis="y", rotation=0)
+
+        save_figure(fig, f"correlation_matrix_{country}_{crop}")
+        plt.close(fig)
+
+
+# --------------------------------------------------
+# Запуск
+# --------------------------------------------------
+
+
+def main() -> None:
+    setup_style()
+    df = load_dataset()
+
+    # основная таблица
+    main_results = compute_main_results(df)
+    main_table = format_main_table(main_results)
+    save_table(main_table, "correlations_deviations_by_country_and_crop", index=False)
+
+    # контраст между сырыми значениями и отклонениями
+    contrast_table = build_raw_vs_deviation_table(df)
+    save_table(contrast_table, "correlations_raw_vs_deviations", index=False)
+
+    # региональные особенности
+    climate_results = compute_climate_results(df)
+    climate_table = format_climate_table(climate_results)
+    save_table(climate_table, "correlations_by_climate_group", index=False)
+
+    # рисунки
+    figure_main_correlations(main_results)
+    figure_climate_groups(climate_results)
+    figure_correlation_matrices(df)
+
+
+if __name__ == "__main__":
+    main()
