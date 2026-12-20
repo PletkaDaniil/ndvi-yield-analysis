@@ -173,8 +173,8 @@ def compute_results(
         r2_out, mae, rmse = leave_one_year_out(part)
         quality_rows.append({
             **names,
-            "R² на всех данных": r2_in,
-            "R² на отложенных годах": r2_out,
+            "R^2 на всех данных": r2_in,
+            "R^2 на отложенных годах": r2_out,
             "MAE": mae,
             "RMSE": rmse,
             "Наблюдений": len(part),
