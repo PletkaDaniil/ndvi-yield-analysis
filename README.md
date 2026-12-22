@@ -90,3 +90,7 @@ poetry run python hypothesis_tests.py
 ```bash
 poetry run python forecast.py
 ```
+
+## Готовые результаты
+
+Сейчас все результаты выложены и уже лежат в папке `project/results/`. Там можно сразу посмотреть таблицы и графики, полученные в ходе работы.
